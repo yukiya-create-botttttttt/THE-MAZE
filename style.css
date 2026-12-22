@@ -1,0 +1,1043 @@
+/* =====================================================================
+   THE MAZE — 未知迷域
+   極簡復古恐怖風格（PS1 / Low Poly / Retro Horror）
+   配色：黑 #090909 | 深灰 #181818 | 灰白 #D8D8D8 | 暗紅 #A52A2A | 出口暗綠 #638B72
+   ===================================================================== */
+
+:root {
+  --bg-black: #090909;
+  --bg-panel: #121212;
+  --bg-gray: #181818;
+  --line-dim: #2b2b2b;
+  --line-mid: #474747;
+  --text-main: #d8d8d8;
+  --text-dim: #8c8c8c;
+  --text-faint: #5e5e5e;
+  --danger: #a52a2a;
+  --danger-bright: #cf4040;
+  --exit: #638b72;
+  --exit-bright: #83b295;
+
+  --font-display: "Courier New", "Consolas", "SFMono-Regular", "Menlo", monospace;
+  --font-sans: "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-black);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+  color: inherit;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.danger-text {
+  color: var(--danger-bright) !important;
+}
+
+.exit-text {
+  color: var(--exit-bright) !important;
+}
+
+/* ---------------------------------------------------------------------
+   3D 畫布
+   --------------------------------------------------------------------- */
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: var(--bg-black);
+  image-rendering: auto;
+  touch-action: none;
+}
+
+body.retro-pixel #game-canvas {
+  image-rendering: pixelated;
+}
+
+/* ---------------------------------------------------------------------
+   復古視覺效果層（暗角 / CRT 掃描線 / 顆粒 / 危險脈衝）
+   --------------------------------------------------------------------- */
+#fx-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+
+#fx-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(9, 9, 9, 0) 42%,
+    rgba(9, 9, 9, 0.58) 78%,
+    rgba(0, 0, 0, 0.92) 100%
+  );
+}
+
+#fx-danger {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(165, 42, 42, 0) 44%,
+    rgba(165, 42, 42, 0.48) 100%
+  );
+  transition: opacity 0.2s linear;
+}
+
+#fx-damage-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: rgba(120, 12, 12, 0.62);
+  transition: opacity 0.4s ease-out;
+}
+
+#fx-scanlines {
+  position: absolute;
+  inset: 0;
+  opacity: 0.24;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 2px,
+    rgba(0, 0, 0, 0.42) 3px,
+    rgba(0, 0, 0, 0.42) 4px
+  );
+}
+
+#fx-grain {
+  position: absolute;
+  inset: -24px;
+  opacity: 0.085;
+  background-image: radial-gradient(rgba(216, 216, 216, 0.8) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(216, 216, 216, 0.55) 0.6px, transparent 0.6px);
+  background-size: 6px 6px, 9px 9px;
+  background-position: 0 0, 3px 4px;
+  animation: grainShift 0.35s steps(3) infinite;
+}
+
+body.fx-off #fx-scanlines,
+body.fx-off #fx-grain {
+  display: none;
+}
+
+@keyframes grainShift {
+  0% { transform: translate(0, 0); }
+  33% { transform: translate(-4px, 3px); }
+  66% { transform: translate(3px, -2px); }
+  100% { transform: translate(0, 0); }
+}
+
+/* ---------------------------------------------------------------------
+   覆蓋畫面基底
+   --------------------------------------------------------------------- */
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.screen.is-active {
+  display: flex;
+}
+
+/* 主選單：透明露出後方即時 3D 迷宮走廊 */
+.overlay-screen {
+  background: rgba(9, 9, 9, 0.46);
+  justify-content: space-between;
+  padding: max(28px, env(safe-area-inset-top)) 24px max(20px, env(safe-area-inset-bottom));
+}
+
+.menu-inner {
+  flex: 1;
+  width: 100%;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 44px;
+}
+
+.menu-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.eyebrow {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+}
+
+.game-title {
+  position: relative;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2.8rem, 8.5vw, 5rem);
+  letter-spacing: 0.24em;
+  line-height: 1.05;
+  color: var(--text-main);
+  text-indent: 0.24em;
+  text-shadow: 0 0 18px rgba(0, 0, 0, 0.9), -2px 0 rgba(165, 42, 42, 0.35), 2px 0 rgba(99, 139, 114, 0.2);
+}
+
+.game-subtitle {
+  font-size: clamp(1rem, 2.5vw, 1.25rem);
+  letter-spacing: 0.65em;
+  text-indent: 0.65em;
+  color: var(--text-main);
+  opacity: 0.88;
+  margin-top: 2px;
+}
+
+.game-tagline {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
+  color: var(--text-dim);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(216, 216, 216, 0.2);
+}
+
+.menu-actions {
+  width: 100%;
+  max-width: 310px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.menu-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 0.68rem;
+  letter-spacing: 0.16em;
+  color: var(--text-faint);
+}
+
+.menu-footer .sep {
+  opacity: 0.5;
+}
+
+/* ---------------------------------------------------------------------
+   極簡按鈕樣式（直角、1px 邊線、無多餘圓角與漸層）
+   --------------------------------------------------------------------- */
+.btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 18px;
+  background: rgba(9, 9, 9, 0.82);
+  border: 1px solid var(--line-mid);
+  color: var(--text-main);
+  cursor: pointer;
+  letter-spacing: 0.08em;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  background: var(--bg-gray);
+  border-color: var(--text-main);
+  outline: none;
+}
+
+.btn:active {
+  background: var(--text-main);
+  color: var(--bg-black);
+}
+
+.btn-zh {
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+
+.btn-en {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  color: var(--text-dim);
+}
+
+.btn:active .btn-en {
+  color: var(--bg-gray);
+}
+
+.btn-primary {
+  border-color: var(--text-main);
+  background: rgba(24, 24, 24, 0.9);
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
+  background: var(--text-main);
+  color: var(--bg-black);
+}
+
+.btn-primary:hover .btn-en,
+.btn-primary:focus-visible .btn-en {
+  color: var(--bg-black);
+}
+
+.btn-danger {
+  border-color: var(--danger);
+  background: rgba(38, 12, 12, 0.88);
+}
+
+.btn-danger:hover,
+.btn-danger:focus-visible {
+  background: var(--danger);
+  border-color: var(--danger-bright);
+  color: #fff;
+}
+
+.btn-danger:hover .btn-en {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.btn-exit {
+  border-color: var(--exit);
+  background: rgba(16, 28, 22, 0.88);
+}
+
+.btn-exit:hover,
+.btn-exit:focus-visible {
+  background: var(--exit);
+  border-color: var(--exit-bright);
+  color: var(--bg-black);
+}
+
+.btn-exit:hover .btn-en {
+  color: var(--bg-black);
+}
+
+/* ---------------------------------------------------------------------
+   彈窗畫面（暫停 / 勝敗 / 說明 / 設定）
+   --------------------------------------------------------------------- */
+.modal-screen {
+  background: rgba(9, 9, 9, 0.84);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.modal-screen.result-lose {
+  background: rgba(16, 6, 6, 0.88);
+}
+
+.modal-screen.result-win {
+  background: rgba(8, 14, 11, 0.88);
+}
+
+.modal-panel {
+  width: 100%;
+  max-width: 440px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-mid);
+  padding: 32px 28px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-wide {
+  max-width: 580px;
+  text-align: left;
+}
+
+.modal-eyebrow {
+  font-family: var(--font-display);
+  font-size: 0.7rem;
+  letter-spacing: 0.25em;
+  color: var(--text-dim);
+}
+
+.modal-title {
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 5vw, 2.3rem);
+  letter-spacing: 0.16em;
+  line-height: 1.15;
+  color: var(--text-main);
+}
+
+.modal-subtitle {
+  font-size: 1rem;
+  letter-spacing: 0.28em;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+
+.modal-note {
+  font-size: 0.85rem;
+  color: var(--text-faint);
+  margin-bottom: 8px;
+}
+
+.modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.result-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 0;
+  margin: 8px 0;
+  border-top: 1px solid var(--line-dim);
+  border-bottom: 1px solid var(--line-dim);
+}
+
+.stat-label {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  letter-spacing: 0.2em;
+  color: var(--text-dim);
+}
+
+.stat-value {
+  font-family: var(--font-display);
+  font-size: 2rem;
+  letter-spacing: 0.12em;
+  color: var(--text-main);
+}
+
+/* 操作說明內容 */
+.guide-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin: 10px 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--line-dim);
+  border-bottom: 1px solid var(--line-dim);
+}
+
+.guide-heading {
+  font-family: var(--font-display);
+  font-size: 0.75rem;
+  letter-spacing: 0.16em;
+  color: var(--text-main);
+  margin-bottom: 12px;
+}
+
+.guide-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.84rem;
+  color: var(--text-dim);
+}
+
+.guide-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.guide-list kbd {
+  display: inline-block;
+  align-self: flex-start;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  padding: 2px 6px;
+  margin-right: 4px;
+  background: var(--bg-gray);
+  border: 1px solid var(--line-mid);
+  color: var(--text-main);
+  letter-spacing: 0.06em;
+}
+
+.guide-note {
+  font-size: 0.84rem;
+  color: var(--text-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  line-height: 1.55;
+}
+
+.guide-note strong {
+  color: var(--text-main);
+  font-weight: 600;
+}
+
+/* 設定列表 */
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  margin: 8px 0;
+  border-top: 1px solid var(--line-dim);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line-dim);
+  cursor: pointer;
+}
+
+.setting-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.setting-title {
+  font-size: 0.88rem;
+  color: var(--text-main);
+  letter-spacing: 0.06em;
+}
+
+.setting-desc {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+}
+
+.toggle-input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 44px;
+  height: 22px;
+  background: var(--bg-gray);
+  border: 1px solid var(--line-mid);
+  position: relative;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.toggle-input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--text-dim);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.toggle-input:checked {
+  border-color: var(--text-main);
+}
+
+.toggle-input:checked::after {
+  transform: translateX(22px);
+  background: var(--text-main);
+}
+
+.range-input {
+  width: 140px;
+  accent-color: var(--text-main);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.select-input {
+  background: var(--bg-gray);
+  border: 1px solid var(--line-mid);
+  color: var(--text-main);
+  padding: 6px 10px;
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+/* ---------------------------------------------------------------------
+   遊戲中 HUD（極簡、無小地圖）
+   --------------------------------------------------------------------- */
+.hud {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.hud-top {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  left: max(18px, env(safe-area-inset-left));
+  right: max(18px, env(safe-area-inset-right));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-brand {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.1;
+}
+
+.hud-title {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(216, 216, 216, 0.85);
+}
+
+.hud-sub {
+  font-size: 0.68rem;
+  letter-spacing: 0.35em;
+  color: rgba(216, 216, 216, 0.5);
+  margin-top: 2px;
+}
+
+.hud-top-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-timer-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.05;
+}
+
+.hud-label {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  letter-spacing: 0.2em;
+  color: var(--text-dim);
+}
+
+.hud-timer {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: 0.14em;
+  color: var(--text-main);
+}
+
+.hud-icon-btn {
+  pointer-events: auto;
+  width: 42px;
+  height: 42px;
+  background: rgba(9, 9, 9, 0.68);
+  border: 1px solid var(--line-mid);
+  color: var(--text-main);
+  font-family: var(--font-display);
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.hud-icon-btn:active {
+  background: var(--text-main);
+  color: var(--bg-black);
+}
+
+/* 右側控制區 */
+.hud-side-controls {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 15;
+}
+
+.hud-side-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 60px;
+  padding: 8px 8px;
+  background: rgba(9, 9, 9, 0.56);
+  border: 1px solid rgba(216, 216, 216, 0.22);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.hud-side-btn:hover {
+  border-color: var(--text-main);
+  background: rgba(24, 24, 24, 0.8);
+}
+
+.side-key {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: var(--text-main);
+}
+
+.side-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+}
+
+.hud-side-btn.is-muted {
+  border-color: rgba(165, 42, 42, 0.7);
+}
+
+.hud-side-btn.is-muted .side-key {
+  color: var(--danger-bright);
+}
+
+/* 中央準心 */
+.hud-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 14px;
+  height: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.58;
+}
+
+.ch-dot {
+  width: 3px;
+  height: 3px;
+  background: var(--text-main);
+}
+
+/* 下方警示文字 */
+.hud-warning {
+  position: absolute;
+  bottom: max(30px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 560px);
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.warning-en {
+  font-family: var(--font-display);
+  font-size: clamp(0.86rem, 2.3vw, 1.08rem);
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  color: var(--text-main);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.95);
+}
+
+.warning-zh {
+  font-size: clamp(0.76rem, 1.8vw, 0.88rem);
+  letter-spacing: 0.18em;
+  color: var(--text-dim);
+  margin-top: 3px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
+}
+
+.hud-warning.is-near .warning-en {
+  color: #e0b4b4;
+}
+
+.hud-warning.is-danger .warning-en {
+  color: var(--danger-bright);
+  letter-spacing: 0.28em;
+}
+
+.hud-warning.is-danger .warning-zh {
+  color: #e0b0b0;
+}
+
+.hud-warning.is-exit .warning-en {
+  color: var(--exit-bright);
+}
+
+/* ---------------------------------------------------------------------
+   觸控操作層（手機 / 平板）
+   --------------------------------------------------------------------- */
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 13;
+}
+
+.touch-look-zone {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 44%;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joystick-zone {
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: 144px;
+  height: 158px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.joystick-base {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  border: 1px solid rgba(216, 216, 216, 0.34);
+  background: rgba(9, 9, 9, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.joystick-base::before {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  border: 1px dashed rgba(216, 216, 216, 0.14);
+}
+
+.joystick-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(216, 216, 216, 0.24);
+  border: 1px solid rgba(216, 216, 216, 0.72);
+  transform: translate(0, 0);
+  pointer-events: none;
+}
+
+.touch-label,
+.look-hint-label {
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  letter-spacing: 0.22em;
+  color: rgba(216, 216, 216, 0.45);
+}
+
+.look-hint-label {
+  position: absolute;
+  right: max(36px, env(safe-area-inset-right));
+  bottom: max(28px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+/* 觸控模式切換 */
+body.is-touch .mobile-only-btn {
+  display: flex;
+}
+
+body.is-touch .desktop-only-btn {
+  display: none;
+}
+
+body.is-touch .hud-side-controls {
+  top: max(70px, calc(env(safe-area-inset-top) + 56px));
+  transform: none;
+}
+
+body.is-touch .hud-side-btn {
+  min-width: 52px;
+  padding: 6px 6px;
+}
+
+body.is-touch .hud-warning {
+  bottom: max(168px, calc(env(safe-area-inset-bottom) + 152px));
+}
+
+/* 建議橫向提示（不強制鎖定） */
+.rotate-hint {
+  position: absolute;
+  top: max(68px, calc(env(safe-area-inset-top) + 54px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: rgba(9, 9, 9, 0.85);
+  border: 1px solid var(--line-mid);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  pointer-events: auto;
+  z-index: 16;
+  white-space: nowrap;
+}
+
+.rotate-hint button {
+  background: none;
+  border: none;
+  color: var(--text-main);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+/* WebGL 錯誤畫面 */
+.webgl-error {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--bg-black);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+}
+
+/* ---------------------------------------------------------------------
+   響應式微調
+   --------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  .modal-panel {
+    padding: 24px 20px;
+  }
+
+  .guide-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .setting-row {
+    gap: 12px;
+  }
+
+  .range-input {
+    width: 112px;
+  }
+
+  .menu-inner {
+    gap: 32px;
+  }
+
+  .joystick-zone {
+    width: 124px;
+    height: 138px;
+    left: max(12px, env(safe-area-inset-left));
+    bottom: max(14px, env(safe-area-inset-bottom));
+  }
+
+  .joystick-base {
+    width: 104px;
+    height: 104px;
+  }
+
+  .joystick-knob {
+    width: 38px;
+    height: 38px;
+  }
+}
+
+@media (max-height: 460px) and (orientation: landscape) {
+  body.is-touch .hud-warning {
+    bottom: max(18px, env(safe-area-inset-bottom));
+  }
+
+  .menu-inner {
+    gap: 20px;
+  }
+
+  .game-title {
+    font-size: 2.5rem;
+  }
+
+  .menu-actions {
+    max-width: 280px;
+    gap: 8px;
+  }
+
+  .btn {
+    padding: 10px 14px;
+  }
+
+  .joystick-zone {
+    width: 116px;
+    height: 124px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+
+  .joystick-base {
+    width: 96px;
+    height: 96px;
+  }
+}

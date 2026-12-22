@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#090909">
+  <meta name="description" content="THE MAZE：未知迷域 — 第一人稱 3D 復古恐怖迷宮逃脫遊戲">
+  <title>THE MAZE｜未知迷域</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <!-- 3D 畫布 -->
+  <canvas id="game-canvas" aria-label="3D 恐怖迷宮畫面"></canvas>
+
+  <!-- 復古氛圍視覺層（暗角 / CRT 掃描線 / 顆粒 / 危險脈衝） -->
+  <div id="fx-layer" aria-hidden="true">
+    <div id="fx-danger"></div>
+    <div id="fx-vignette"></div>
+    <div id="fx-scanlines"></div>
+    <div id="fx-grain"></div>
+    <div id="fx-damage-flash"></div>
+  </div>
+
+  <!-- 主選單 -->
+  <section id="menu-screen" class="screen overlay-screen is-active" aria-label="主選單">
+    <div class="menu-inner">
+      <div class="menu-brand">
+        <div class="eyebrow">SECTOR 00 // NO SIGNAL</div>
+        <h1 class="game-title" data-text="THE MAZE">THE MAZE</h1>
+        <p class="game-subtitle">未知迷域</p>
+        <p class="game-tagline">THE EXIT IS SOMEWHERE.</p>
+      </div>
+
+      <nav class="menu-actions" aria-label="主選單按鈕">
+        <button id="btn-start" class="btn btn-primary" type="button">
+          <span class="btn-zh">開始遊戲</span>
+          <span class="btn-en">START GAME</span>
+        </button>
+        <button id="btn-howto" class="btn" type="button">
+          <span class="btn-zh">操作說明</span>
+          <span class="btn-en">HOW TO PLAY</span>
+        </button>
+        <button id="btn-settings" class="btn" type="button">
+          <span class="btn-zh">遊戲設定</span>
+          <span class="btn-en">SETTINGS</span>
+        </button>
+      </nav>
+    </div>
+
+    <footer class="menu-footer">
+      <span>THE MAZE — 未知迷域</span>
+      <span class="sep">/</span>
+      <span>RETRO 3D HORROR</span>
+      <span class="sep">/</span>
+      <span>EST. PLAYTIME 2–5 MIN</span>
+    </footer>
+  </section>
+
+  <!-- 遊戲中 HUD -->
+  <div id="hud" class="hud hidden" aria-hidden="true">
+    <header class="hud-top">
+      <div class="hud-brand">
+        <span class="hud-title">THE MAZE</span>
+        <span class="hud-sub">未知迷域</span>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="hud-timer-wrap" aria-live="off">
+          <span class="hud-label">TIME</span>
+          <span id="hud-timer" class="hud-timer">00:00</span>
+        </div>
+        <button id="btn-pause-mobile" class="hud-icon-btn mobile-only-btn" type="button" aria-label="暫停遊戲">
+          <span>II</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 右側控制區（靜音 / 暫停） -->
+    <div class="hud-side-controls">
+      <button id="btn-mute" class="hud-side-btn" type="button" aria-label="切換靜音" title="切換靜音">
+        <span class="side-key" id="mute-state-icon">SFX ON</span>
+        <span class="side-label">音效</span>
+      </button>
+      <button id="btn-pause" class="hud-side-btn desktop-only-btn" type="button" aria-label="暫停遊戲" title="暫停 (ESC)">
+        <span class="side-key">ESC</span>
+        <span class="side-label">暫停</span>
+      </button>
+    </div>
+
+    <!-- 中央小型準心 -->
+    <div class="hud-crosshair" aria-hidden="true">
+      <span class="ch-dot"></span>
+    </div>
+
+    <!-- 下方怪物警告 / 提示 -->
+    <div id="hud-warning" class="hud-warning" role="status" aria-live="polite">
+      <p id="warning-en" class="warning-en">FIND THE EXIT.</p>
+      <p id="warning-zh" class="warning-zh">找到出口。</p>
+    </div>
+
+    <!-- 手機觸控提示：建議橫向（不強制鎖定） -->
+    <div id="rotate-hint" class="rotate-hint hidden">
+      <span>建議橫向遊玩以獲得最佳視野</span>
+      <button id="btn-dismiss-rotate" type="button" aria-label="關閉提示">×</button>
+    </div>
+
+    <!-- 觸控操作層：左下虛擬搖桿 + 右半滑動視角區 -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="touch-look-zone" class="touch-look-zone" aria-hidden="true"></div>
+      <div id="joystick-zone" class="joystick-zone" aria-hidden="true">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+        <span class="touch-label">MOVE</span>
+      </div>
+      <div class="look-hint-label" aria-hidden="true">LOOK</div>
+    </div>
+  </div>
+
+  <!-- 暫停畫面 -->
+  <section id="pause-screen" class="screen modal-screen" aria-label="遊戲暫停">
+    <div class="modal-panel">
+      <div class="modal-eyebrow">SYSTEM // STANDBY</div>
+      <h2 class="modal-title">PAUSED</h2>
+      <p class="modal-subtitle">遊戲已暫停</p>
+      <p id="pause-reason" class="modal-note">按下繼續以返回迷宮。</p>
+
+      <div class="modal-actions">
+        <button id="btn-resume" class="btn btn-primary" type="button">
+          <span class="btn-zh">繼續遊戲</span>
+          <span class="btn-en">RESUME</span>
+        </button>
+        <button id="btn-pause-settings" class="btn" type="button">
+          <span class="btn-zh">遊戲設定</span>
+          <span class="btn-en">SETTINGS</span>
+        </button>
+        <button id="btn-pause-restart" class="btn" type="button">
+          <span class="btn-zh">重新開始</span>
+          <span class="btn-en">RESTART</span>
+        </button>
+        <button id="btn-pause-menu" class="btn" type="button">
+          <span class="btn-zh">返回主選單</span>
+          <span class="btn-en">MAIN MENU</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 遊戲失敗畫面 -->
+  <section id="lose-screen" class="screen modal-screen result-lose" aria-label="遊戲失敗">
+    <div class="modal-panel">
+      <div class="modal-eyebrow danger-text">SIGNAL LOST</div>
+      <h2 class="modal-title danger-text">YOU WERE FOUND.</h2>
+      <p class="modal-subtitle">你被發現了。</p>
+
+      <div class="result-stat">
+        <span class="stat-label">存活時間 / SURVIVED</span>
+        <span id="lose-time" class="stat-value">00:00</span>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-lose-restart" class="btn btn-danger" type="button">
+          <span class="btn-zh">重新開始</span>
+          <span class="btn-en">TRY AGAIN</span>
+        </button>
+        <button id="btn-lose-menu" class="btn" type="button">
+          <span class="btn-zh">返回主選單</span>
+          <span class="btn-en">MAIN MENU</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 遊戲勝利畫面 -->
+  <section id="win-screen" class="screen modal-screen result-win" aria-label="遊戲勝利">
+    <div class="modal-panel">
+      <div class="modal-eyebrow exit-text">EXIT REACHED</div>
+      <h2 class="modal-title exit-text">YOU ESCAPED.</h2>
+      <p class="modal-subtitle">你成功逃離了迷宮。</p>
+
+      <div class="result-stat">
+        <span class="stat-label">通關時間 / CLEAR TIME</span>
+        <span id="win-time" class="stat-value exit-text">00:00</span>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-win-restart" class="btn btn-exit" type="button">
+          <span class="btn-zh">再次遊玩</span>
+          <span class="btn-en">PLAY AGAIN</span>
+        </button>
+        <button id="btn-win-menu" class="btn" type="button">
+          <span class="btn-zh">返回主選單</span>
+          <span class="btn-en">MAIN MENU</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 操作說明彈窗 -->
+  <section id="howto-screen" class="screen modal-screen" aria-label="操作說明">
+    <div class="modal-panel modal-wide">
+      <div class="modal-eyebrow">FIELD MANUAL</div>
+      <h2 class="modal-title">HOW TO PLAY</h2>
+      <p class="modal-subtitle">操作說明</p>
+
+      <div class="guide-grid">
+        <div class="guide-col">
+          <h3 class="guide-heading">電腦端 / DESKTOP</h3>
+          <ul class="guide-list">
+            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>前後左右移動（亦支援方向鍵）</span></li>
+            <li><kbd>MOUSE</kbd><span>點擊畫面鎖定滑鼠以旋轉視角</span></li>
+            <li><kbd>ESC</kbd><span>暫停遊戲／解除滑鼠鎖定</span></li>
+          </ul>
+        </div>
+
+        <div class="guide-col">
+          <h3 class="guide-heading">手機與平板 / MOBILE</h3>
+          <ul class="guide-list">
+            <li><kbd>LEFT</kbd><span>左下角虛擬搖桿控制移動</span></li>
+            <li><kbd>RIGHT</kbd><span>右半畫面滑動控制視角</span></li>
+            <li><kbd>TOP</kbd><span>右上角按鈕隨時暫停遊戲</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="guide-note">
+        <p><strong>目標：</strong>在迷宮中找到發出暗綠色微光的 <span class="exit-text">EXIT 出口</span>。</p>
+        <p><strong>警告：</strong>留意遠方的沉重腳步聲、心跳聲與下方警示文字；善用轉角甩開它的視線。</p>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-howto-close" class="btn btn-primary" type="button">
+          <span class="btn-zh">返回</span>
+          <span class="btn-en">BACK</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 遊戲設定彈窗 -->
+  <section id="settings-screen" class="screen modal-screen" aria-label="遊戲設定">
+    <div class="modal-panel modal-wide">
+      <div class="modal-eyebrow">CONFIGURATION</div>
+      <h2 class="modal-title">SETTINGS</h2>
+      <p class="modal-subtitle">遊戲設定</p>
+
+      <div class="settings-list">
+        <label class="setting-row">
+          <span class="setting-meta">
+            <span class="setting-title">靜音 / MUTE</span>
+            <span class="setting-desc">關閉所有環境音與音效</span>
+          </span>
+          <input id="opt-mute" class="toggle-input" type="checkbox">
+        </label>
+
+        <label class="setting-row">
+          <span class="setting-meta">
+            <span class="setting-title">主音量 / VOLUME</span>
+            <span class="setting-desc" id="opt-volume-val">80%</span>
+          </span>
+          <input id="opt-volume" class="range-input" type="range" min="0" max="100" step="5" value="80">
+        </label>
+
+        <label class="setting-row">
+          <span class="setting-meta">
+            <span class="setting-title">視角靈敏度 / SENSITIVITY</span>
+            <span class="setting-desc" id="opt-sens-val">1.0×</span>
+          </span>
+          <input id="opt-sens" class="range-input" type="range" min="0.4" max="2.2" step="0.1" value="1.0">
+        </label>
+
+        <label class="setting-row">
+          <span class="setting-meta">
+            <span class="setting-title">畫面亮度 / BRIGHTNESS</span>
+            <span class="setting-desc" id="opt-bright-val">100%</span>
+          </span>
+          <input id="opt-bright" class="range-input" type="range" min="70" max="150" step="5" value="100">
+        </label>
+
+        <label class="setting-row">
+          <span class="setting-meta">
+            <span class="setting-title">復古特效 / CRT &amp; GRAIN</span>
+            <span class="setting-desc">掃描線與輕微畫面顆粒</span>
+          </span>
+          <input id="opt-fx" class="toggle-input" type="checkbox" checked>
+        </label>
+
+        <label class="setting-row">
+          <span class="setting-meta">
+            <span class="setting-title">畫質 / QUALITY</span>
+            <span class="setting-desc">自動偵測手機效能並降載</span>
+          </span>
+          <select id="opt-quality" class="select-input">
+            <option value="auto">自動 AUTO</option>
+            <option value="retro">復古流暢 RETRO</option>
+            <option value="high">清晰 HIGH</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-settings-close" class="btn btn-primary" type="button">
+          <span class="btn-zh">完成</span>
+          <span class="btn-en">DONE</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- WebGL 不支援提示 -->
+  <div id="webgl-error" class="webgl-error hidden">
+    <p class="danger-text">無法初始化 WebGL 3D 畫面</p>
+    <p>請使用支援 WebGL 的現代瀏覽器開啟本遊戲。</p>
+  </div>
+
+  <script src="./assets/three.min.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
